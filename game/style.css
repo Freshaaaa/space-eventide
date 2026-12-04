@@ -1,0 +1,70 @@
+/* EVENTIDE — interface styling. Dark glass panels, gold survey accents. */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #04050d; }
+body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #e8ecf4; }
+#app, #app canvas { position: fixed; inset: 0; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-size: 14px; }
+#hud .panel-title { font-size: 11px; letter-spacing: 3px; color: #c9a227; margin-bottom: 6px; }
+
+#top-left { position: absolute; top: 18px; left: 20px; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+#game-title { font-size: 30px; letter-spacing: 8px; font-weight: 700; color: #f5efe0; }
+#game-sub { font-size: 12px; letter-spacing: 2px; color: #9db4d8; margin-top: 2px; }
+#clock-text { font-size: 15px; color: #c9a227; margin-top: 8px; font-variant-numeric: tabular-nums; }
+#survey-wrap { margin-top: 8px; width: 240px; height: 18px; background: rgba(10,14,28,.7); border: 1px solid #3a4560; border-radius: 3px; position: relative; overflow: hidden; }
+#survey-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #8a6d1a, #c9a227); transition: width .4s; }
+#survey-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: 1px; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7); }
+
+#top-right { position: absolute; top: 18px; right: 20px; width: 250px; background: rgba(8,11,24,.72); border: 1px solid #2c3550; border-radius: 6px; padding: 12px 14px; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.fuel-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.fuel-label { font-size: 11px; letter-spacing: 2px; color: #9db4d8; }
+#fuel-bar { flex: 1; height: 12px; background: #131a2c; border: 1px solid #3a4560; border-radius: 3px; overflow: hidden; }
+#fuel-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #2a7a4a, #5fd08a); transition: width .3s; }
+#fuel-fill.low { background: linear-gradient(90deg, #8a2a1a, #ff6a4a); }
+#fuel-text { font-size: 12px; font-variant-numeric: tabular-nums; }
+.res-row { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: 13px; }
+.res-tag { width: 34px; font-size: 10px; letter-spacing: 1px; color: #c9a227; }
+.res-name { flex: 1; color: #c8d2e4; }
+.res-n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.speed-row { margin-top: 8px; font-size: 12px; letter-spacing: 1px; color: #9db4d8; }
+.speed-row span { color: #e8ecf4; font-variant-numeric: tabular-nums; }
+
+#bottom-left { position: absolute; left: 20px; bottom: 18px; width: 420px; background: rgba(8,11,24,.72); border: 1px solid #2c3550; border-radius: 6px; padding: 10px 14px; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+#log-list { display: flex; flex-direction: column; gap: 4px; min-height: 88px; }
+.log-line { font-size: 13px; line-height: 1.35; color: #c8d2e4; }
+.log-line.good { color: #7dffb0; }
+.log-line.warn { color: #ff9a7a; }
+
+#bottom-right { position: absolute; right: 20px; bottom: 18px; text-align: right; }
+#minimap { border: 1px solid #2c3550; border-radius: 6px; background: rgba(6,10,22,.85); width: 220px; height: 220px; transition: width .2s, height .2s; }
+#minimap.big { width: 340px; height: 340px; }
+.map-hint { font-size: 11px; color: #8fa0bd; margin-top: 4px; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+
+#target-box { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+#target-name { font-size: 20px; letter-spacing: 2px; }
+#target-dist { font-size: 13px; color: #c9a227; font-variant-numeric: tabular-nums; }
+#target-hint { font-size: 12px; color: #9db4d8; margin-top: 2px; }
+#prompt { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); background: rgba(201,162,39,.92); color: #14100a; font-weight: 700; letter-spacing: 1px; padding: 8px 18px; border-radius: 4px; display: none; }
+#banner { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -12px); text-align: center; opacity: 0; transition: opacity .4s, transform .4s; pointer-events: none; text-shadow: 0 2px 12px rgba(0,0,0,.9); }
+#banner.show { opacity: 1; transform: translate(-50%, 0); }
+.banner-title { font-size: 34px; letter-spacing: 6px; color: #f5efe0; }
+.banner-sub { font-size: 15px; color: #c9a227; margin-top: 6px; }
+
+.overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(3,4,10,.72); backdrop-filter: blur(3px); }
+.overlay.hidden { display: none; }
+.panel { width: 620px; max-width: 92vw; background: rgba(10,14,30,.92); border: 1px solid #c9a227; border-radius: 10px; padding: 36px 44px; text-align: center; box-shadow: 0 0 60px rgba(0,0,0,.7); }
+.panel.small { width: 520px; text-align: left; }
+.panel h1 { font-size: 58px; letter-spacing: 14px; color: #f5efe0; margin: 6px 0 4px; }
+.panel h2 { font-size: 34px; letter-spacing: 6px; color: #f5efe0; margin-bottom: 10px; }
+.kicker { font-size: 12px; letter-spacing: 4px; color: #c9a227; }
+.tagline { font-size: 17px; color: #c8d2e4; line-height: 1.5; margin: 8px 0 14px; }
+.story { font-size: 14px; color: #9db4d8; line-height: 1.6; margin-bottom: 18px; }
+.story b { color: #e8ecf4; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; text-align: left; font-size: 13px; color: #c8d2e4; margin: 0 auto 22px; width: 460px; max-width: 100%; }
+.controls b { color: #c9a227; }
+button { pointer-events: auto; cursor: pointer; background: #c9a227; color: #14100a; border: none; border-radius: 5px; font-size: 17px; font-weight: 700; letter-spacing: 3px; padding: 13px 34px; margin: 4px; }
+button:hover { background: #e0b93a; }
+button.ghost { background: transparent; color: #c9a227; border: 1px solid #c9a227; }
+.tiny { font-size: 12px; color: #8fa0bd; margin-top: 14px; }
+#end-reason { font-size: 15px; color: #9db4d8; margin-bottom: 12px; }
+#end-stats { font-size: 15px; line-height: 1.8; color: #c8d2e4; margin-bottom: 18px; }
+.end-score { font-size: 26px; letter-spacing: 3px; color: #c9a227; font-weight: 700; }

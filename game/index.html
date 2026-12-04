@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>EVENTIDE — Deep Space Survey</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="top-left">
+    <div id="game-title">EVENTIDE</div>
+    <div id="game-sub">Deep Space Survey · Kestrel System</div>
+    <div id="clock-text">T+00:00</div>
+    <div id="survey-wrap"><div id="survey-fill"></div><span id="survey-text">0 / 5 worlds surveyed</span></div>
+  </div>
+  <div id="top-right">
+    <div class="panel-title">RESOURCES</div>
+    <div class="fuel-row"><span class="fuel-label">FUEL</span><div id="fuel-bar"><div id="fuel-fill"></div></div><span id="fuel-text">100 / 100</span></div>
+    <div id="res-list"></div>
+    <div class="speed-row">SPEED <span id="speed-text">0.0 m/s</span></div>
+  </div>
+  <div id="bottom-left">
+    <div class="panel-title">SHIP'S LOG</div>
+    <div id="log-list"></div>
+  </div>
+  <div id="bottom-right">
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div class="map-hint">M: enlarge map · H: help · U: mute</div>
+  </div>
+  <div id="target-box">
+    <div id="target-name">Deep space</div>
+    <div id="target-dist"></div>
+    <div id="target-hint"></div>
+  </div>
+  <div id="prompt"></div>
+  <div id="banner"></div>
+</div>
+
+<!-- Title screen -->
+<div id="title-screen" class="overlay">
+  <div class="panel">
+    <div class="kicker">KESTREL SYSTEM · 5 WORLDS · ONE SHIP</div>
+    <h1>EVENTIDE</h1>
+    <p class="tagline">A deep-space survey. Map every world, mind your fuel,<br>and bring the Eventide home.</p>
+    <p class="story">You are the pilot of the survey vessel <b>Eventide</b>. The Kestrel system is uncharted:
+    five worlds, one station, and a belt of old rocks. Scan each world to 100% to survey it.
+    Mine the belt for ferrum and ice. Refuel at Kestrel Gate. A hull only forgives so much.</p>
+    <div class="controls">
+      <div><b>W / ↑</b> thrust</div><div><b>S / ↓</b> brake</div>
+      <div><b>A D / ← →</b> turn</div><div><b>Shift</b> boost</div>
+      <div><b>E</b> hold to scan</div><div><b>F</b> mine asteroid</div>
+      <div><b>Drag</b> orbit camera</div><div><b>Wheel</b> zoom</div>
+    </div>
+    <button id="start-btn">LAUNCH</button>
+    <p class="tiny">Enter also launches · P pauses · M enlarges the map · H help · U mute</p>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause-screen" class="overlay hidden">
+  <div class="panel small">
+    <h2>PAUSED</h2>
+    <p>Press P to resume.</p>
+  </div>
+</div>
+
+<!-- Help -->
+<div id="help-panel" class="overlay hidden">
+  <div class="panel small">
+    <h2>HOW TO FLY</h2>
+    <p>Thrust with <b>W</b>, brake with <b>S</b>, turn with <b>A</b>/<b>D</b>. Hold <b>Shift</b> to boost — it drinks fuel.</p>
+    <p>Fly close to a world and hold <b>E</b> to scan it to 100%. A surveyed world yields a resource sample.</p>
+    <p>Fly close to a belt rock and press <b>F</b> to mine it: ferrum, or water ice that refines into fuel.</p>
+    <p>Refuel and repair at <b>Kestrel Gate</b>. Hitting a world or a rock fast damages the hull; at 0 the mission ends.</p>
+    <p>Survey all five worlds to complete the mission.</p>
+  </div>
+</div>
+
+<!-- End screen -->
+<div id="end-screen" class="overlay hidden">
+  <div class="panel">
+    <h2 id="end-title">MISSION COMPLETE</h2>
+    <p id="end-reason"></p>
+    <p id="end-stats"></p>
+    <button id="again-btn">FLY AGAIN</button>
+    <button id="retry-btn" class="ghost">RESTART</button>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
