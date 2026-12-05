@@ -171,7 +171,97 @@ export function buildSystem(scene) {
   }
   group.add(belt);
 
-  return { group, sun, sunGlow, light, planets, station, stationOrbit, stationAngle, belt, rocks };
+  // Nebula: three huge, faint colour washes far out, so the sky is never
+  // just black. They sit beyond the orbits and never move.
+  const nebulae = [
+    { color: 'rgba(140,90,220,0.55)', pos: [-520, 120, -480], scale: 620 },
+    { color: 'rgba(40,180,200,0.45)', pos: [560, -80, -420], scale: 540 },
+    { color: 'rgba(255,140,80,0.35)', pos: [-80, 60, 640], scale: 480 },
+  ];
+  for (const n of nebulae) {
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture(n.color, 'rgba(0,0,0,0)'),
+      transparent: true, depthWrite: false, fog: false, opacity: 0.85,
+    }));
+    spr.scale.set(n.scale, n.scale, 1);
+    spr.position.set(n.pos[0], n.pos[1], n.pos[2]);
+    group.add(spr);
+  }
+
+  // Dust: ~900 motes spread through the system. Flying through them is
+  // what makes speed visible — without them, 38 m/s feels like standing still.
+  const dustCount = 900;
+  const dustPos = new Float32Array(dustCount * 3);
+  const dustRnd = mulberry32(7);
+  for (let i = 0; i < dustCount; i++) {
+    const a = dustRnd() * Math.PI * 2;
+    const r = 30 + dustRnd() * 380;
+    dustPos[i * 3] = Math.cos(a) * r;
+    dustPos[i * 3 + 1] = (dustRnd() - 0.5) * 36;
+    dustPos[i * 3 + 2] = Math.sin(a) * r;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+    color: 0xaac4e8, size: 0.45, sizeAttenuation: true, transparent: true, opacity: 0.4, fog: false,
+  }));
+  group.add(dust);
+
+  // Solar-flare glow: a big red-orange halo around the sun, invisible
+  // until a flare fires. main.js drives its opacity.
+  const flareGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture('rgba(255,90,40,0.9)', 'rgba(255,40,0,0)'),
+    transparent: true, depthWrite: false, fog: false, opacity: 0,
+  }));
+  flareGlow.scale.set(260, 260, 1);
+  group.add(flareGlow);
+
+  return { group, sun, sunGlow, flareGlow, light, planets, station, stationOrbit, stationAngle, belt, rocks, dust };
+}
+
+// Build one anomaly's mesh. Three kinds, each readable at a glance:
+// derelict — a broken ship, dark hull + green beacon; comet — an icy
+// rock with a cyan glow; signal — a pulsing violet octahedron.
+// Returns a Group whose userData.beacon is the pulsing glow sprite.
+export function buildAnomalyMesh(type) {
+  const g = new THREE.Group();
+  let beaconColor = 'rgba(120,255,180,1)';
+  if (type === 'derelict') {
+    const hull = new THREE.MeshStandardMaterial({ color: 0x3a4152, roughness: 0.6, metalness: 0.8 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c2230, roughness: 0.7, metalness: 0.6 });
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 5), hull);
+    g.add(spine);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.25, 1.4), dark);
+    wing.position.set(0, 0, 0.8);
+    wing.rotation.z = 0.5;
+    g.add(wing);
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.5, 0.5, 12), hull);
+    dish.position.set(0, 0.6, -2.2);
+    dish.rotation.x = Math.PI / 2.5;
+    g.add(dish);
+  } else if (type === 'comet') {
+    const ice = new THREE.Mesh(
+      new THREE.SphereGeometry(1.6, 24, 18),
+      new THREE.MeshStandardMaterial({ map: iceTexture(5), roughness: 0.4, metalness: 0.05 }),
+    );
+    g.add(ice);
+    beaconColor = 'rgba(140,220,255,1)';
+  } else { // signal
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.1, 0),
+      new THREE.MeshStandardMaterial({ color: 0x8a5ae0, roughness: 0.3, metalness: 0.6, emissive: 0x4a2a8a, emissiveIntensity: 0.8 }),
+    );
+    g.add(core);
+    beaconColor = 'rgba(170,120,255,1)';
+  }
+  const beacon = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture(beaconColor, 'rgba(0,0,0,0)'),
+    transparent: true, depthWrite: false,
+  }));
+  beacon.scale.set(9, 9, 1);
+  g.add(beacon);
+  g.userData.beacon = beacon;
+  return g;
 }
 
 // Advance the system one tick: planets orbit, the station drifts, rocks spin.
@@ -188,4 +278,12 @@ export function tickSystem(sys, dt, time) {
   );
   sys.station.rotation.y += dt * 0.1;
   sys.sunGlow.material.opacity = 0.9 + Math.sin(time * 0.7) * 0.08;
+  // The dust field turns almost imperceptibly, so the parallax never
+  // looks frozen while the ship crosses it.
+  if (sys.dust) sys.dust.rotation.y += dt * 0.002;
+  // A flare's halo breathes while it is on.
+  if (sys.flareGlow && sys.flareGlow.material.opacity > 0) {
+    const s = 260 + Math.sin(time * 6) * 18;
+    sys.flareGlow.scale.set(s, s, 1);
+  }
 }

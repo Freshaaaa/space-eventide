@@ -65,6 +65,9 @@ export function buildAudio() {
     mine() { blip(220, 0.1, 'square', 0.1); blip(180, 0.14, 'square', 0.1, 0.08); },
     click() { blip(660, 0.06, 'sine', 0.1); },
     alarm() { blip(196, 0.25, 'square', 0.12); blip(196, 0.25, 'square', 0.12, 0.3); },
+    anomaly() { blip(1046, 0.15, 'sine', 0.14); blip(1568, 0.25, 'sine', 0.12, 0.12); },
+    flare() { blip(110, 0.5, 'sawtooth', 0.14); blip(110, 0.5, 'sawtooth', 0.14, 0.55); },
+    lock() { blip(740, 0.08, 'sine', 0.12); blip(988, 0.12, 'sine', 0.12, 0.08); },
     toggleMute() {
       muted = !muted;
       if (engineGain) engineGain.gain.value = 0;

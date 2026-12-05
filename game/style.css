@@ -13,6 +13,11 @@ body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #e8e
 #survey-wrap { margin-top: 8px; width: 240px; height: 18px; background: rgba(10,14,28,.7); border: 1px solid #3a4560; border-radius: 3px; position: relative; overflow: hidden; }
 #survey-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #8a6d1a, #c9a227); transition: width .4s; }
 #survey-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: 1px; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7); }
+.status-line { margin-top: 6px; font-size: 12px; letter-spacing: 1px; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+#anomaly-line { color: #ffd24a; }
+#home-line { color: #7dffb0; }
+#flare-line { color: #ff9a7a; }
+#flare-line.active { color: #ff5a3a; font-weight: 700; }
 
 #top-right { position: absolute; top: 18px; right: 20px; width: 250px; background: rgba(8,11,24,.72); border: 1px solid #2c3550; border-radius: 6px; padding: 12px 14px; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
 .fuel-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }

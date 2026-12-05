@@ -17,15 +17,46 @@ time penalty. Win by surveying all five worlds; lose by hull 0.
   Hollow (dark anomaly, Aetherium).
 - Kestrel Gate station refuels +14/s and repairs +6/s within 16 units.
 - Collisions bounce and damage the hull above a speed threshold.
+- **v2: anomalies** (derelict / comet / signal, +60 + sample, press G),
+  **nav lock (T)** to the nearest unsurveyed world, **solar flares** (shelter
+  or burn), and a **bring-it-home** finale (+200 + 2/s left). Max speed 38,
+  boost 2.4×. Nebula sky, dust field, engine trail.
 - All art is procedural: canvas textures (mulberry32-seeded), no fetched
   assets, no network at runtime. Three.js r170 is vendored
   (`game/vendor/three.module.min.js`, listed as vendored in the dossier).
 
+## v2 rebuild (5 Des, after R1: rank 8655/8971, 30.68% — gap to top 50 huge)
+
+R1 showed the v1 loop was too slow and too repetitive: fly → hold E → repeat
+5×, long empty transits, no surprises, instant win on the 5th survey. v2
+rebuilds the loop around three new systems:
+
+- **Anomalies (the second mechanic)** — every ~30 s one spawns: a derelict
+  freighter, an ice comet, or a mystery signal. Fly within 12 units and press
+  G: +60 points + a resource sample. Each lives ~40 s, so a detour is a
+  decision. Shown in the HUD line, the target box, and as a gold diamond on
+  the minimap.
+- **Nav lock (T) + faster flight** — T locks the helm onto the nearest
+  unsurveyed world; the ship steers itself, the pilot only works the
+  throttle. Steering by hand releases it. Max speed 26 → 38, thrust 14 → 20,
+  boost 1.8× → 2.4×. Transit stops being dead time.
+- **Solar flare** — every ~45 s the sun throws a flare: 8 s warning, then
+  10 s of radiation that burns 3 hull/s in open space. Shelter behind a
+  world (radius + 30) or at Kestrel Gate. The flare is the clock that keeps
+  a survey run honest.
+- **Bring it home** — the 5th survey no longer ends the mission. It starts
+  a 75 s homecoming countdown: dock at Kestrel Gate to finish, +200 plus
+  2/second left (100 if late). The mission has a climax now.
+- **Visual density** — three nebula washes (violet/teal/ember) so the sky
+  is never just black, ~900 dust motes (speed becomes visible), and an
+  engine trail behind the ship. Shot 2 stages a derelict in the belt.
+
 ## Controls
 
 W/↑ thrust · S/↓ brake · A/D or ←/→ turn · Shift boost · E hold to scan ·
-F mine · P pause · M enlarge minimap · H help · U mute · Enter start/restart.
-Mouse drag orbits the camera, wheel zooms.
+F mine · **T nav lock** · **G investigate anomaly** · P pause · M enlarge
+minimap · H help · U mute · Enter start/restart. Mouse drag orbits the
+camera, wheel zooms.
 
 ## Files
 
@@ -46,9 +77,13 @@ Mouse drag orbits the camera, wheel zooms.
 - `main.ts` — hand-in: copies game/ + screenshots/ to /output, writes
   dossier.json via the kit's vendor/makefun-game.ts (unchanged).
 - `serve.ts` — local static server for development (`node serve.ts`).
-- `playtest.mjs` — automated playtest (puppeteer-core): 20 checks, all pass.
-  Thrust 26 m/s, fuel 100 → 96.9, ship moved 70 units, brake 26 → 12.4,
-  heading 2.81 → 3.40, scan prompt + Tempest 62% verified.
+- `playtest.mjs` — automated playtest (puppeteer-core): 27 checks, all pass
+  (v2: nav lock engages + steers + releases on manual steer, anomaly spawns
+  + HUD line, flare idle at start, v2 HUD lines exist). Thrust 38 m/s,
+  fuel 100 → 97, ship moved 99.7 units, brake 38 → 18.1, heading 2.81 →
+  3.38, scan prompt + Tempest 62% verified.
+- `evt-play.mjs` — blind full-game play (nav lock, scan all 5, anomalies,
+  flare, return home). Run after the automated playtest.
 
 ## Screenshots (screenshots/, cover first)
 

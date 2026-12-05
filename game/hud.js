@@ -19,7 +19,47 @@ export function buildHud() {
     prompt: el('prompt'),
     banner: el('banner'),
     map: el('minimap'),
+    anomalyLine: el('anomaly-line'),
+    flareLine: el('flare-line'),
+    homeLine: el('home-line'),
   };
+}
+
+// v2: the active anomaly, the return-home countdown, and the flare state.
+// One line each, under the survey bar, so the new systems are always visible.
+export function renderAnomaly(hud, anomaly, shipPos, returnHome, returnTimer) {
+  if (hud.anomalyLine) {
+    if (anomaly) {
+      const d = shipPos.distanceTo(anomaly.pos) * 4.2;
+      hud.anomalyLine.textContent = `◆ ${anomaly.name} — ${Math.round(d)} km · ${Math.ceil(anomaly.ttl)}s left · G to investigate`;
+      hud.anomalyLine.style.display = 'block';
+    } else {
+      hud.anomalyLine.style.display = 'none';
+    }
+  }
+  if (hud.homeLine) {
+    if (returnHome) {
+      hud.homeLine.textContent = `⬢ RETURN TO KESTREL GATE — homecoming bonus ${Math.ceil(returnTimer)}s`;
+      hud.homeLine.style.display = 'block';
+    } else {
+      hud.homeLine.style.display = 'none';
+    }
+  }
+}
+
+export function setFlare(hud, phase, timer) {
+  if (!hud.flareLine) return;
+  if (phase === 'warn') {
+    hud.flareLine.textContent = `☀ SOLAR FLARE IN ${Math.ceil(timer)}s — seek cover`;
+    hud.flareLine.style.display = 'block';
+    hud.flareLine.className = 'warn';
+  } else if (phase === 'active') {
+    hud.flareLine.textContent = `☀ SOLAR FLARE — in open space your hull burns`;
+    hud.flareLine.style.display = 'block';
+    hud.flareLine.className = 'active';
+  } else {
+    hud.flareLine.style.display = 'none';
+  }
 }
 
 // The resource panel: fuel as a bar, the rest as counted lines.
@@ -80,7 +120,7 @@ export function banner(hud, text, sub = '') {
 }
 
 // Top-down map: sun, orbits, worlds, station, belt and the ship.
-export function drawMinimap(hud, sys, shipPos, shipHeading) {
+export function drawMinimap(hud, sys, shipPos, shipHeading, anomaly) {
   const cv = hud.map;
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height, C = W / 2;
@@ -109,6 +149,12 @@ export function drawMinimap(hud, sys, shipPos, shipHeading) {
   for (const p of sys.planets) {
     g.fillStyle = p.survey >= 100 ? '#c9a227' : '#9db4d8';
     g.beginPath(); g.arc(px(p.mesh.position.x), pz(p.mesh.position.z), p.survey >= 100 ? 4 : 3, 0, Math.PI * 2); g.fill();
+  }
+  // v2: the active anomaly — a gold diamond, so it reads at a glance.
+  if (anomaly) {
+    g.fillStyle = '#ffd24a';
+    const ax = px(anomaly.pos.x), az = pz(anomaly.pos.z);
+    g.beginPath(); g.moveTo(ax, az - 5); g.lineTo(ax + 5, az); g.lineTo(ax, az + 5); g.lineTo(ax - 5, az); g.closePath(); g.fill();
   }
   // The ship: a small triangle pointing along its heading.
   g.save();

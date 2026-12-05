@@ -4,9 +4,9 @@
 // which stage a cinematic frame of the live game.
 
 import * as THREE from 'three';
-import { buildSystem, tickSystem, WORLDS } from './system.js';
+import { buildSystem, tickSystem, buildAnomalyMesh, WORLDS } from './system.js';
 import { buildShip, flyShip } from './ship.js';
-import { buildHud, renderResources, renderSurvey, renderFlight, logLine, setTarget, setPrompt, banner, drawMinimap } from './hud.js';
+import { buildHud, renderResources, renderSurvey, renderFlight, logLine, setTarget, setPrompt, banner, drawMinimap, renderAnomaly, setFlare } from './hud.js';
 import { buildAudio } from './audio.js';
 
 const params = new URLSearchParams(location.search);
@@ -25,6 +25,16 @@ const state = {
   mineCooldown: 0,
   lowFuelWarned: false,
   cinematic: SHOT > 0,
+  // v2: anomalies, nav lock, solar flare, bring-it-home.
+  anomalies: [],            // active anomalies [{type, name, pos, mesh, ttl, reward}]
+  anomalyTimer: 18,         // seconds until the next anomaly spawns
+  anomaliesFound: 0,
+  navLock: null,            // the planet the nav lock steers toward
+  flare: { phase: 'idle', timer: 45, warn: 8, active: 10, warned: false },
+  flareHurtAt: 0,
+  returnHome: false,        // true after the 5th survey
+  returnTimer: 75,          // homecoming bonus countdown
+  homeBonus: 0,
 };
 
 let renderer, scene, camera, sys, ship, hud, audio;
@@ -77,6 +87,8 @@ function init() {
     if (e.code === 'KeyM') toggleMap();
     if (e.code === 'KeyH') toggleHelp();
     if (e.code === 'KeyU') { const m = audio.toggleMute(); logLine(hud, m ? 'Audio muted.' : 'Audio on.', 'info'); }
+    if (e.code === 'KeyT' && state.mode === 'playing') toggleNavLock();
+    if (e.code === 'KeyG' && state.mode === 'playing') investigateAnomaly();
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -131,6 +143,155 @@ function toggleHelp() {
   document.getElementById('help-panel').classList.toggle('hidden');
 }
 
+// ---- v2: nav lock ----
+// T locks the helm onto the nearest unsurveyed world: the ship steers
+// itself toward it, and the pilot only works the throttle. T again (or
+// steering by hand) releases it. Surveying the locked world moves the
+// lock on to the next unsurveyed one.
+function toggleNavLock() {
+  if (state.navLock) {
+    state.navLock = null;
+    logLine(hud, 'Nav lock released.', 'info');
+    return;
+  }
+  const next = nearestUnsurveyed();
+  if (!next) { logLine(hud, 'All worlds surveyed — nothing to lock onto.', 'info'); return; }
+  state.navLock = next;
+  logLine(hud, `Nav lock: ${next.name}. Hold W and the helm steers.`, 'good');
+  audio.lock();
+}
+
+function nearestUnsurveyed() {
+  let best = null;
+  let bestD = Infinity;
+  for (const p of sys.planets) {
+    if (p.survey >= 100) continue;
+    const d = ship.pos.distanceTo(p.mesh.position);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
+// ---- v2: anomalies ----
+// One anomaly at a time, ~30 s apart: a derelict to salvage, an ice
+// comet, or a mystery signal. Fly within 12 units and press G. Each is
+// worth +60 and a resource sample, and each only lives ~40 s — a detour
+// is a decision, not a freebie.
+const ANOMALY_DEFS = {
+  derelict: { name: 'Derelict freighter', res: 'ferrum', label: 'Ferrum', blurb: 'Her holds still carry ferrum. Salvage crews will pay.' },
+  comet: { name: 'Ice comet', res: 'ice', label: 'Water ice', blurb: 'A wandering iceberg. Its ice refines into fuel.' },
+  signal: { name: 'Mystery signal', res: 'aetherium', label: 'Aetherium', blurb: 'A repeating pattern, too regular to be natural.' },
+};
+
+function spawnAnomaly() {
+  if (state.anomalies.length > 0) return;
+  const types = Object.keys(ANOMALY_DEFS);
+  const type = types[Math.floor(Math.random() * types.length)];
+  const def = ANOMALY_DEFS[type];
+  const a = Math.random() * Math.PI * 2;
+  const r = 60 + Math.random() * 240;
+  const pos = new THREE.Vector3(Math.cos(a) * r, (Math.random() - 0.5) * 16, Math.sin(a) * r);
+  const mesh = buildAnomalyMesh(type);
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  const an = { type, name: def.name, pos, mesh, ttl: 40, reward: def };
+  state.anomalies.push(an);
+  logLine(hud, `Anomaly detected — ${def.name}. Investigate it before it fades.`, 'good');
+  banner(hud, 'ANOMALY DETECTED', `${def.name} · press G within 12 units to investigate`);
+  audio.anomaly();
+}
+
+function investigateAnomaly() {
+  const an = state.anomalies[0];
+  if (!an) return;
+  const d = ship.pos.distanceTo(an.pos);
+  if (d > 12) {
+    logLine(hud, `${an.name} is ${Math.round(d * 4.2)} km away — get closer to investigate.`, 'info');
+    return;
+  }
+  state.anomalies = [];
+  scene.remove(an.mesh);
+  state.anomaliesFound++;
+  state.res[an.reward.res] += 8;
+  if (an.reward.res === 'ice') { ship.fuel = Math.min(100, ship.fuel + 24); state.res.fuel = ship.fuel; }
+  state.score += 60;
+  logLine(hud, `${an.name} investigated — ${an.reward.label} sample secured. +60 points. ${an.reward.blurb}`, 'good');
+  banner(hud, 'ANOMALY SECURED', `${an.reward.label} sample · +60 points`);
+  audio.discovery();
+}
+
+function updateAnomalies(dt) {
+  if (state.anomalies.length === 0) {
+    state.anomalyTimer -= dt;
+    if (state.anomalyTimer <= 0) {
+      spawnAnomaly();
+      state.anomalyTimer = 28 + Math.random() * 8;
+    }
+    return;
+  }
+  const an = state.anomalies[0];
+  an.ttl -= dt;
+  an.mesh.rotation.y += dt * 0.4;
+  const pulse = 0.75 + Math.sin(state.time * 4) * 0.25;
+  if (an.mesh.userData.beacon) an.mesh.userData.beacon.material.opacity = pulse;
+  if (an.ttl <= 0) {
+    scene.remove(an.mesh);
+    state.anomalies = [];
+    logLine(hud, `${an.name} faded before you reached it.`, 'warn');
+  }
+}
+
+// ---- v2: solar flare ----
+// Every ~45 s the sun throws a flare. Eight seconds of warning, then ten
+// seconds of hard radiation: the hull burns 3/s in open space. Shelter
+// behind a world (within its radius + 30) or at Kestrel Gate. The flare
+// is the clock that keeps a survey run honest.
+function inCover() {
+  for (const p of sys.planets) {
+    if (ship.pos.distanceTo(p.mesh.position) < p.radius + 30) return true;
+  }
+  if (ship.pos.distanceTo(sys.station.position) < 16) return true;
+  return false;
+}
+
+function updateFlare(dt) {
+  const f = state.flare;
+  if (f.phase === 'idle') {
+    f.timer -= dt;
+    if (f.timer <= 0) {
+      f.phase = 'warn';
+      f.timer = f.warn;
+      banner(hud, 'SOLAR FLARE INCOMING', 'Seek cover behind a world or at Kestrel Gate');
+      logLine(hud, 'Solar flare incoming — 8 seconds to cover.', 'warn');
+      audio.flare();
+    }
+  } else if (f.phase === 'warn') {
+    f.timer -= dt;
+    if (f.timer <= 0) {
+      f.phase = 'active';
+      f.timer = f.active;
+      sys.flareGlow.material.opacity = 0.7;
+      logLine(hud, 'Flare is on. Hull burns in open space — get behind a world.', 'warn');
+    }
+  } else {
+    f.timer -= dt;
+    if (!inCover() && state.mode === 'playing') {
+      state.hull = Math.max(0, state.hull - 2 * dt);
+      if (state.time - state.flareHurtAt > 4) {
+        state.flareHurtAt = state.time;
+        logLine(hud, `Flare radiation — hull ${Math.round(state.hull)}. Find cover.`, 'warn');
+      }
+      if (state.hull <= 0) return endGame(false, 'Hull destroyed by the solar flare');
+    }
+    if (f.timer <= 0) {
+      f.phase = 'idle';
+      f.timer = 45 + Math.random() * 15;
+      sys.flareGlow.material.opacity = 0;
+      logLine(hud, 'Flare passed. The sun settles.', 'info');
+    }
+  }
+}
+
 // ---- play ----
 
 function nearestBody() {
@@ -169,6 +330,17 @@ function update(dt) {
     if (keys.KeyA || keys.ArrowLeft) input.turn = 1;
     if (keys.KeyD || keys.ArrowRight) input.turn = -1;
     input.boost = !!(keys.ShiftLeft || keys.ShiftRight);
+    // Nav lock: the helm steers toward the locked world. Steering by
+    // hand releases it — the pilot is always in charge.
+    if (input.turn !== 0) state.navLock = null;
+    if (state.navLock) {
+      const tgt = state.navLock.mesh.position;
+      const want = Math.atan2(tgt.x - ship.pos.x, tgt.z - ship.pos.z);
+      let diff = want - ship.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      input.turn = Math.abs(diff) < 0.05 ? 0 : (diff > 0 ? 1 : -1);
+    }
   }
   if (!state.cinematic) {
     flyShip(ship, input, dt);
@@ -213,7 +385,7 @@ function update(dt) {
         const into = ship.vel.dot(n);
         if (into < 0) ship.vel.addScaledVector(n, -into * 1.6);
         if (speed > 3) {
-          const dmg = Math.round(speed * 2);
+          const dmg = Math.round(speed * 0.8);
           state.hull = Math.max(0, state.hull - dmg);
           logLine(hud, `Hull strike on ${p.name} — ${dmg} damage. Hull ${state.hull}.`, 'warn');
           audio.alarm();
@@ -231,7 +403,7 @@ function update(dt) {
         const into = ship.vel.dot(n);
         if (into < 0) ship.vel.addScaledVector(n, -into * 1.6);
         if (speed > 4) {
-          const dmg = Math.round(speed * 1.5);
+          const dmg = Math.round(speed * 0.6);
           state.hull = Math.max(0, state.hull - dmg);
           logLine(hud, `Rock strike — ${dmg} damage. Hull ${state.hull}.`, 'warn');
           audio.alarm();
@@ -251,6 +423,24 @@ function update(dt) {
       if (Math.random() < dt * 0.5) logLine(hud, 'Docked at Kestrel Gate. Tanks filling.', 'info');
     }
     if (state.hull < 100) state.hull = Math.min(100, state.hull + 6 * dt);
+  }
+
+  // v2 systems (not in cinematic shots): anomalies, the solar flare, and
+  // the bring-it-home finale.
+  if (state.mode === 'playing' && !state.cinematic) {
+    updateAnomalies(dt);
+    updateFlare(dt);
+    if (state.returnHome) {
+      state.returnTimer = Math.max(0, state.returnTimer - dt);
+      if (state.returnTimer <= 0 && state.homeBonus === 0) {
+        state.homeBonus = 100; // late homecoming: a small bonus, still a win
+        logLine(hud, 'Homecoming bonus expired — the Gate is still waiting.', 'warn');
+      }
+      if (stationDist < 16) {
+        if (state.returnTimer > 0) state.homeBonus = 200 + Math.floor(state.returnTimer) * 2;
+        return endGame(true, 'All five worlds surveyed — home safe');
+      }
+    }
   }
 
   // Scanning and mining.
@@ -282,7 +472,16 @@ function update(dt) {
             logLine(hud, `${p.name} surveyed — ${p.resource} sample secured. ${p.blurb}`, 'good');
             banner(hud, `${p.name.toUpperCase()} SURVEYED`, `${p.resource} sample secured · +100 survey points`);
             audio.discovery();
-            if (surveyedCount() === WORLDS.length) return endGame(true, 'All five worlds surveyed');
+            // The nav lock moves on to the next unsurveyed world.
+            if (state.navLock === p) state.navLock = nearestUnsurveyed();
+            // v2: the fifth survey does not end the mission — it starts
+            // the bring-it-home leg. Dock at Kestrel Gate to finish.
+            if (surveyedCount() === WORLDS.length) {
+              state.returnHome = true;
+              state.returnTimer = 75;
+              logLine(hud, 'All five worlds surveyed. Return to Kestrel Gate — 75 s for the homecoming bonus.', 'good');
+              banner(hud, 'ALL WORLDS SURVEYED', 'Return to Kestrel Gate · homecoming bonus on the clock');
+            }
           }
         }
       } else {
@@ -313,6 +512,12 @@ function update(dt) {
   }
   state.mineCooldown = Math.max(0, state.mineCooldown - dt);
 
+  // Anomaly prompt: within 12 units of the active anomaly, G investigates.
+  const an0 = state.anomalies[0];
+  if (an0 && state.mode === 'playing' && ship.pos.distanceTo(an0.pos) < 12) {
+    prompt = `Press G to investigate — ${an0.name}`;
+  }
+
   // Scan beam visual.
   if (state.scanTarget && keys.KeyE && state.mode === 'playing') {
     const p = state.scanTarget;
@@ -328,22 +533,28 @@ function update(dt) {
   }
 
   // HUD.
+  const navHint = state.navLock ? `NAV LOCK ${state.navLock.name} — hold W, helm steers` : '';
   setTarget(hud, near ? (near.kind === 'planet' ? near.body.name : 'Kestrel Gate') : 'Deep space',
-    near ? near.dist * 4.2 : null, hint);
+    near ? near.dist * 4.2 : null, hint || navHint);
   setPrompt(hud, prompt);
   renderResources(hud, state.res);
   renderSurvey(hud, surveyedCount(), WORLDS.length);
   renderFlight(hud, ship.vel.length(), state.clock);
-  if (state.mode === 'playing') drawMinimap(hud, sys, ship.pos, ship.heading);
+  renderAnomaly(hud, state.anomalies[0] || null, ship.pos, state.returnHome, state.returnTimer);
+  setFlare(hud, state.flare.phase, state.flare.timer);
+  if (state.mode === 'playing') drawMinimap(hud, sys, ship.pos, ship.heading, state.anomalies[0] || null);
 
   // Chase camera: behind and above the ship, eased; drag orbits it.
+  // In cinematic mode the camera snaps to its mark on the first frame,
+  // so a screenshot never catches it mid-flight from the origin.
   const camAngle = ship.heading + Math.PI + camOrbit;
   const target = new THREE.Vector3(
     ship.pos.x + Math.sin(camAngle) * camDist,
     ship.pos.y + camDist * 0.42,
     ship.pos.z + Math.cos(camAngle) * camDist,
   );
-  camera.position.lerp(target, 1 - Math.pow(0.001, dt));
+  if (state.cinematic) camera.position.copy(target);
+  else camera.position.lerp(target, 1 - Math.pow(0.001, dt));
   camera.lookAt(ship.pos.x, ship.pos.y, ship.pos.z);
 }
 
@@ -351,12 +562,12 @@ function endGame(won, reason) {
   state.mode = won ? 'won' : 'lost';
   const resValue = state.res.ferrum * 5 + state.res.biomass * 5 + state.res.ice * 5 + state.res.helium * 5 + state.res.aetherium * 5;
   const timePenalty = Math.floor(state.clock / 10);
-  const total = Math.max(0, state.score + resValue - timePenalty);
+  const total = Math.max(0, state.score + resValue + state.homeBonus - timePenalty);
   document.getElementById('end-title').textContent = won ? 'MISSION COMPLETE' : 'MISSION FAILED';
   document.getElementById('end-reason').textContent = reason;
   document.getElementById('end-stats').innerHTML =
-    `Survey ${surveyedCount()} / ${WORLDS.length} worlds &nbsp;·&nbsp; Time T+${Math.floor(state.clock / 60)}:${String(Math.floor(state.clock % 60)).padStart(2, '0')}<br>` +
-    `Survey points ${state.score} &nbsp;·&nbsp; Resources ${resValue} &nbsp;·&nbsp; Time penalty −${timePenalty}<br>` +
+    `Survey ${surveyedCount()} / ${WORLDS.length} worlds &nbsp;·&nbsp; Anomalies ${state.anomaliesFound} &nbsp;·&nbsp; Time T+${Math.floor(state.clock / 60)}:${String(Math.floor(state.clock % 60)).padStart(2, '0')}<br>` +
+    `Survey points ${state.score} &nbsp;·&nbsp; Resources ${resValue} &nbsp;·&nbsp; Homecoming +${state.homeBonus} &nbsp;·&nbsp; Time penalty −${timePenalty}<br>` +
     `<span class="end-score">SCORE ${total}</span>`;
   document.getElementById('end-screen').classList.remove('hidden');
   if (won) { banner(hud, 'MISSION COMPLETE', 'All five worlds surveyed. The Eventide comes home.'); audio.discovery(); }
@@ -407,6 +618,7 @@ function setupShot(n) {
     logLine(hud, 'Approaching Verdant. Ocean world, survey 100%.', 'info');
   } else if (n === 2) {
     // In the belt: the ship noses up to a big rock, Glacier blue behind it.
+    // A derelict freighter drifts nearby — the v2 anomaly, mid-investigation.
     rich();
     place('Glacier', 1.15);
     place('Tempest', 2.2);
@@ -418,6 +630,11 @@ function setupShot(n) {
     ship.heading = Math.atan2(big.pos.x - ship.pos.x, big.pos.z - ship.pos.z);
     camDist = 9; camOrbit = 0.6;
     state.res.ferrum = 16;
+    const wreck = buildAnomalyMesh('derelict');
+    wreck.position.set(big.pos.x - 8, 2, big.pos.z - 6);
+    scene.add(wreck);
+    state.anomalies = [{ type: 'derelict', name: 'Derelict freighter', pos: wreck.position.clone(), mesh: wreck, ttl: 40, reward: ANOMALY_DEFS.derelict }];
+    logLine(hud, 'Anomaly detected — Derelict freighter. Investigate it before it fades.', 'good');
     logLine(hud, 'Mined ferrum ore — +4 Ferrum.', 'good');
     logLine(hud, 'Asteroid belt. One hundred and forty rocks, and the good ones hide.', 'info');
   } else if (n === 3) {
@@ -474,7 +691,29 @@ window.__eventide = {
   get res() { return { ...state.res }; },
   get target() {
     const n = nearestBody();
-    return n ? { kind: n.kind, name: n.kind === 'planet' ? n.body.name : 'Kestrel Gate', dist: n.dist } : null;
+    return n ? { kind: n.kind, name: n.kind === 'planet' ? n.body.name : 'Kestrel Gate', dist: n.dist, survey: n.kind === 'planet' ? n.body.survey : null } : null;
+  },
+  get anomalies() {
+    return state.anomalies.map((a) => ({
+      type: a.type, name: a.name, ttl: a.ttl,
+      dist: ship.pos.distanceTo(a.pos),
+      bearing: Math.atan2(a.pos.x - ship.pos.x, a.pos.z - ship.pos.z),
+    }));
+  },
+  get anomaliesFound() { return state.anomaliesFound; },
+  get flare() { return { phase: state.flare.phase, timer: state.flare.timer }; },
+  get navLock() { return state.navLock ? state.navLock.name : null; },
+  get returnHome() { return state.returnHome; },
+  get returnTimer() { return state.returnTimer; },
+  get homeBonus() { return state.homeBonus; },
+  // For play-testing: the station's distance and bearing from the ship.
+  get home() {
+    const d = ship.pos.distanceTo(sys.station.position);
+    const bearing = Math.atan2(
+      sys.station.position.x - ship.pos.x,
+      sys.station.position.z - ship.pos.z,
+    );
+    return { dist: d, bearing };
   },
 };
 

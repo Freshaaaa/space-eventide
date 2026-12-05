@@ -25,6 +25,8 @@ You pilot the survey vessel **Eventide** through the uncharted Kestrel system: f
 | Shift | boost (drinks fuel) |
 | E (hold) | scan a nearby world |
 | F | mine a nearby asteroid |
+| T | nav lock to the nearest unsurveyed world |
+| G | investigate a nearby anomaly |
 | Drag / wheel | orbit camera / zoom |
 | P / M / H / U | pause / enlarge map / help / mute |
 

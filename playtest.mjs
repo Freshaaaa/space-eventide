@@ -135,7 +135,45 @@ const scan = await page2.evaluate(() => ({
 check('scan prompt shows near a world', /scan/i.test(scan.prompt), `"${scan.prompt}"`);
 check('target is Tempest at 62% survey', /Tempest/.test(scan.target) && /62%/.test(scan.hint), `${scan.target} — ${scan.hint}`);
 
-// 10. No JS errors across the whole session.
+// 10. v2: nav lock (T) engages and steers the ship by itself.
+await page2.close();
+await page.bringToFront();
+await page.keyboard.press('KeyT');
+await sleep(400);
+const lockName = await page.evaluate(() => window.__eventide.navLock);
+check('nav lock (T) engages', typeof lockName === 'string' && lockName.length > 0, `lock=${lockName}`);
+const hLock0 = await page.evaluate(() => window.__eventide.heading);
+const hLock1 = await waitFor((h0) => {
+  const h = window.__eventide.heading;
+  return Math.abs(h - h0) > 0.3 ? h : null;
+}, hLock0, 30000, 'nav lock to steer the ship');
+check('nav lock steers the ship', Math.abs(hLock1 - hLock0) > 0.3, `heading ${hLock0.toFixed(2)} -> ${hLock1.toFixed(2)}`);
+// Steering by hand releases the lock.
+await page.keyboard.down('KeyA');
+await sleep(600);
+await page.keyboard.up('KeyA');
+const lockAfter = await page.evaluate(() => window.__eventide.navLock);
+check('manual steering releases nav lock', lockAfter === null, `lock=${lockAfter}`);
+
+// 11. v2: an anomaly spawns (first at ~18 s game time) and shows in the HUD.
+const an = await waitFor(() => {
+  const a = window.__eventide.anomalies;
+  return a.length > 0 ? a[0] : null;
+}, undefined, 120000, 'an anomaly to spawn');
+check('anomaly spawns', !!an && !!an.name && an.ttl > 0, an ? `${an.name} ttl=${an.ttl.toFixed(0)}s dist=${an.dist.toFixed(0)}` : 'none');
+const anLine = await page.evaluate(() => {
+  const el = document.getElementById('anomaly-line');
+  return { display: el.style.display, text: el.textContent };
+});
+check('anomaly HUD line shows', anLine.display === 'block' && /◆/.test(anLine.text), `"${anLine.text.slice(0, 60)}"`);
+
+// 12. v2: solar flare is idle at start and the flare glow exists (off).
+const flare = await page.evaluate(() => window.__eventide.flare);
+check('solar flare idle at start', flare.phase === 'idle', `phase=${flare.phase}`);
+const hudEls = await page.evaluate(() => ['anomaly-line', 'home-line', 'flare-line'].every((id) => !!document.getElementById(id)));
+check('v2 HUD lines exist', hudEls);
+
+// 13. No JS errors across the whole session.
 check('no JS errors during play', errors.length === 0, errors.join(' | '));
 
 await browser.close();

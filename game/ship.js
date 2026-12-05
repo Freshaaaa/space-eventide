@@ -75,11 +75,25 @@ export function buildShip(scene) {
   nav.position.set(0, 0.5, 1.6);
   ship.add(nav);
 
+  // Engine trail: a fading line of the ship's last 40 positions, so a
+  // hard burn reads as motion even against empty space.
+  const TRAIL_N = 40;
+  const trailGeo = new THREE.BufferGeometry();
+  const trailPos = new Float32Array(TRAIL_N * 3);
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+    color: 0x7fd8ff, transparent: true, opacity: 0.55,
+  }));
+  trail.frustumCulled = false;
+  scene.add(trail);
+  const trailPts = [];
+  for (let i = 0; i < TRAIL_N; i++) trailPts.push(new THREE.Vector3(0, 2, 0));
+
   scene.add(ship);
 
   return {
     group: ship,
-    flameL, flameR,
+    flameL, flameR, trail, trailPts,
     // Flight state. The ship has mass: thrust adds velocity, space keeps it.
     pos: new THREE.Vector3(0, 2, 0),
     vel: new THREE.Vector3(),
@@ -92,12 +106,12 @@ export function buildShip(scene) {
 // Fly the ship one tick. `input` is {thrust, brake, turn, boost} in -1..1.
 // Returns the fuel burned this tick.
 export function flyShip(s, input, dt) {
-  const MAX_SPEED = 26;
-  const THRUST = 14;
-  const TURN = 1.7;
+  const MAX_SPEED = 38;
+  const THRUST = 20;
+  const TURN = 1.9;
   let burned = 0;
   if (input.turn !== 0) s.heading += input.turn * TURN * dt;
-  const boost = input.boost ? 1.8 : 1;
+  const boost = input.boost ? 2.4 : 1;
   if (input.thrust > 0 && s.fuel > 0) {
     const a = THRUST * boost * input.thrust;
     s.vel.x += Math.sin(s.heading) * a * dt;
@@ -126,5 +140,19 @@ export function flyShip(s, input, dt) {
   s.flameR.scale.set(flame, flame, 1);
   s.flameL.material.opacity = 0.25 + s.throttle * 0.75;
   s.flameR.material.opacity = 0.25 + s.throttle * 0.75;
+  // Trail: record the tail position each tick; the line follows the ship.
+  if (s.trail && s.trailPts) {
+    const tail = s.pos.clone().addScaledVector(new THREE.Vector3(Math.sin(s.heading), 0, Math.cos(s.heading)), -2.2);
+    s.trailPts.push(tail);
+    if (s.trailPts.length > 40) s.trailPts.shift();
+    const arr = s.trail.geometry.attributes.position.array;
+    for (let i = 0; i < 40; i++) {
+      const p = s.trailPts[Math.min(i, s.trailPts.length - 1)];
+      arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z;
+    }
+    s.trail.geometry.attributes.position.needsUpdate = true;
+    // The trail only reads while moving; hide it at rest.
+    s.trail.visible = s.vel.length() > 2;
+  }
   return burned;
 }
