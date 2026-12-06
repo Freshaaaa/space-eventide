@@ -104,14 +104,22 @@ export function buildSystem(scene) {
       halo.scale.set(w.radius * 3.4, w.radius * 3.4, 1);
       mesh.add(halo);
     }
-    // Tempest wears a ring.
+    // Tempest wears a ring. v3: a deep gold, opaque enough to read as a
+    // ring system at a glance — the old pale beige washed out to a blob —
+    // plus a thin bright inner ring for definition.
     if (w.id === 'tempest') {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(w.radius * 1.5, w.radius * 2.4, 64),
-        new THREE.MeshBasicMaterial({ color: 0xd8c090, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
+        new THREE.MeshBasicMaterial({ color: 0xc9a227, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
       );
       ring.rotation.x = Math.PI / 2 - 0.35;
       mesh.add(ring);
+      const inner = new THREE.Mesh(
+        new THREE.RingGeometry(w.radius * 1.28, w.radius * 1.42, 64),
+        new THREE.MeshBasicMaterial({ color: 0xe8c860, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+      );
+      inner.rotation.x = Math.PI / 2 - 0.35;
+      mesh.add(inner);
     }
     const angle = (w.seed * 0.37) % (Math.PI * 2);
     planets.push({ ...w, mesh, angle, survey: 0, scanned: false });
@@ -171,12 +179,15 @@ export function buildSystem(scene) {
   }
   group.add(belt);
 
-  // Nebula: three huge, faint colour washes far out, so the sky is never
-  // just black. They sit beyond the orbits and never move.
+  // Nebula: four huge colour washes far out, so the sky is never just
+  // black. They sit beyond the orbits and never move. v3: a fourth,
+  // magenta wash, and stronger opacity — the old three were too faint
+  // to keep the frame from reading as empty black.
   const nebulae = [
-    { color: 'rgba(140,90,220,0.55)', pos: [-520, 120, -480], scale: 620 },
-    { color: 'rgba(40,180,200,0.45)', pos: [560, -80, -420], scale: 540 },
-    { color: 'rgba(255,140,80,0.35)', pos: [-80, 60, 640], scale: 480 },
+    { color: 'rgba(140,90,220,0.65)', pos: [-520, 120, -480], scale: 620 },
+    { color: 'rgba(40,180,200,0.55)', pos: [560, -80, -420], scale: 540 },
+    { color: 'rgba(255,140,80,0.45)', pos: [-80, 60, 640], scale: 480 },
+    { color: 'rgba(220,80,180,0.5)', pos: [420, 180, 520], scale: 560 },
   ];
   for (const n of nebulae) {
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -188,9 +199,11 @@ export function buildSystem(scene) {
     group.add(spr);
   }
 
-  // Dust: ~900 motes spread through the system. Flying through them is
+  // Dust: ~1600 motes spread through the system. Flying through them is
   // what makes speed visible — without them, 38 m/s feels like standing still.
-  const dustCount = 900;
+  // v3: nearly doubled and brighter, so the space between worlds reads as
+  // a place, not a void.
+  const dustCount = 1600;
   const dustPos = new Float32Array(dustCount * 3);
   const dustRnd = mulberry32(7);
   for (let i = 0; i < dustCount; i++) {
@@ -203,7 +216,7 @@ export function buildSystem(scene) {
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-    color: 0xaac4e8, size: 0.45, sizeAttenuation: true, transparent: true, opacity: 0.4, fog: false,
+    color: 0xaac4e8, size: 0.45, sizeAttenuation: true, transparent: true, opacity: 0.55, fog: false,
   }));
   group.add(dust);
 

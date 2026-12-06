@@ -349,8 +349,13 @@ function update(dt) {
   } else {
     // Cinematic: no physics, no drift — but the ship must still be posed
     // where setupShot put it, with a lit engine, or it sits at the origin.
+    // v3: the ship also carries a forward velocity, so the HUD reads a
+    // real speed (12 m/s) instead of 0.0 — a still ship reads as a dead
+    // game — and the engine trail stays visible.
     ship.group.position.copy(ship.pos);
     ship.group.rotation.y = ship.heading;
+    ship.vel.set(Math.sin(ship.heading) * 12, 0, Math.cos(ship.heading) * 12);
+    if (ship.trail) ship.trail.visible = true;
     ship.throttle = 0.45;
     const flame = 0.4 + ship.throttle * 1.5;
     ship.flameL.scale.set(flame, flame, 1);
@@ -518,8 +523,12 @@ function update(dt) {
     prompt = `Press G to investigate — ${an0.name}`;
   }
 
-  // Scan beam visual.
-  if (state.scanTarget && keys.KeyE && state.mode === 'playing') {
+  // Scan beam visual. In play it follows the held E key; in a cinematic
+  // shot the beam is staged on whenever the shot sets a scan target, so
+  // shot 3 shows the scan reaching out instead of only naming it.
+  const scanning = (state.scanTarget && keys.KeyE && state.mode === 'playing')
+    || (state.cinematic && state.scanTarget);
+  if (scanning) {
     const p = state.scanTarget;
     const mid = ship.pos.clone().lerp(p.mesh.position, 0.5);
     const len = ship.pos.distanceTo(p.mesh.position);
@@ -585,11 +594,13 @@ function setupShot(n) {
     p.angle = angle;
     p.mesh.position.set(Math.cos(angle) * p.orbit, 0, Math.sin(angle) * p.orbit);
   };
-  const rich = () => {
-    state.res = { fuel: 78, ferrum: 12, biomass: 8, ice: 6, helium: 4, aetherium: 0 };
-    ship.fuel = 78;
+  // v3: each shot carries its own resource state, so the four frames read
+  // as four distinct moments of one survey, not the same state four times.
+  const rich = (res, clock) => {
+    state.res = res;
+    ship.fuel = res.fuel;
     state.score = 210;
-    state.clock = 754;
+    state.clock = clock;
     sys.planets[0].survey = 100; sys.planets[0].scanned = true;
     sys.planets[1].survey = 100; sys.planets[1].scanned = true;
   };
@@ -597,7 +608,7 @@ function setupShot(n) {
     // Cover: the Eventide off Verdant's blue limb, sunlit side to camera.
     // The ship sits on the sun side of the world, so the camera (behind the
     // ship) sees Verdant's day side, bright and readable, not its night.
-    rich();
+    rich({ fuel: 78, ferrum: 12, biomass: 8, ice: 6, helium: 4, aetherium: 0 }, 754);
     place('Verdant', 0.55);
     place('Ember', 2.4);
     place('Tempest', 4.4);
@@ -612,14 +623,16 @@ function setupShot(n) {
     ship.pos.copy(v.mesh.position).addScaledVector(flank, 34);
     ship.pos.y = 7;
     ship.heading = Math.atan2(v.mesh.position.x - ship.pos.x, v.mesh.position.z - ship.pos.z);
-    camDist = 24; camOrbit = 0.45;
+    // v3: closer, so the ship reads as the hero of the frame, not a speck.
+    camDist = 18; camOrbit = 0.45;
     logLine(hud, 'Verdant surveyed — Biomass sample secured. Blue seas under green continents.', 'good');
     logLine(hud, 'Ember surveyed — Ferrum sample secured. A furnace world.', 'good');
     logLine(hud, 'Approaching Verdant. Ocean world, survey 100%.', 'info');
   } else if (n === 2) {
     // In the belt: the ship noses up to a big rock, Glacier blue behind it.
     // A derelict freighter drifts nearby — the v2 anomaly, mid-investigation.
-    rich();
+    // Fuel is lower here: the belt is far from the Gate, and the run has cost.
+    rich({ fuel: 61, ferrum: 16, biomass: 8, ice: 9, helium: 4, aetherium: 0 }, 1024);
     place('Glacier', 1.15);
     place('Tempest', 2.2);
     place('Verdant', 5.9);
@@ -629,7 +642,6 @@ function setupShot(n) {
     ship.pos.set(big.pos.x + 3, 1.5, big.pos.z + 4);
     ship.heading = Math.atan2(big.pos.x - ship.pos.x, big.pos.z - ship.pos.z);
     camDist = 9; camOrbit = 0.6;
-    state.res.ferrum = 16;
     const wreck = buildAnomalyMesh('derelict');
     wreck.position.set(big.pos.x - 8, 2, big.pos.z - 6);
     scene.add(wreck);
@@ -640,8 +652,8 @@ function setupShot(n) {
   } else if (n === 3) {
     // Tempest fills the sky: rings, storm, and the scan beam reaching out.
     // The ship sits on the giant's flank, so its banded day side — not its
-    // night — faces the camera.
-    rich();
+    // night — faces the camera. Helium is up: the giant is paying out.
+    rich({ fuel: 71, ferrum: 12, biomass: 8, ice: 6, helium: 7, aetherium: 0 }, 1310);
     place('Tempest', 0.35);
     place('Hollow', 5.6);
     place('Verdant', 1.9);
@@ -659,8 +671,9 @@ function setupShot(n) {
   } else {
     // Home base: the Eventide holding station at Kestrel Gate. The sun
     // glow is small now, so the ring, the ship and the blue world beyond
-    // it read instead of drowning in gold.
-    rich();
+    // it read instead of drowning in gold. Tanks are full again: the Gate
+    // refuelled the ship, and the hold is heavy with the survey's yield.
+    rich({ fuel: 96, ferrum: 20, biomass: 16, ice: 12, helium: 8, aetherium: 4 }, 1580);
     place('Verdant', 0.85);
     place('Ember', 2.6);
     place('Tempest', 4.3);
@@ -674,6 +687,21 @@ function setupShot(n) {
     logLine(hud, 'Kestrel Gate. Tanks full, hull patched, the system waiting.', 'info');
     logLine(hud, 'Verdant surveyed — Biomass sample secured.', 'good');
   }
+  // v3: seed the engine trail behind the ship, so the cinematic frame
+  // reads as motion. The trail only draws while the ship has speed, and
+  // the cinematic branch gives it 12 m/s — but flyShip never runs in
+  // cinematic mode, so the trail points would sit at the origin and draw
+  // a line across the sky. Seed them here, behind the ship, instead.
+  const fwd = new THREE.Vector3(Math.sin(ship.heading), 0, Math.cos(ship.heading));
+  for (let i = 0; i < 40; i++) {
+    ship.trailPts[i].copy(ship.pos).addScaledVector(fwd, -2.2 - i * 0.9);
+  }
+  const arr = ship.trail.geometry.attributes.position.array;
+  for (let i = 0; i < 40; i++) {
+    const p = ship.trailPts[i];
+    arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z;
+  }
+  ship.trail.geometry.attributes.position.needsUpdate = true;
 }
 
 // A read-only window hook for play-testing: lets an automated test drive

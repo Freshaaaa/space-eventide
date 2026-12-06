@@ -43,7 +43,9 @@ export function starfieldTexture(seed = 7) {
   g.fillStyle = '#04050d';
   g.fillRect(0, 0, 2048, 1024);
   const rnd = mulberry32(seed);
-  for (let i = 0; i < 5200; i++) {
+  // v3: 7500 stars (was 5200) and stronger nebula washes, so the sky
+  // never reads as empty black in a wide shot.
+  for (let i = 0; i < 7500; i++) {
     const x = rnd() * 2048, y = rnd() * 1024;
     const r = rnd();
     const s = r < 0.92 ? 1 : r < 0.99 ? 2 : 3;
@@ -59,7 +61,7 @@ export function starfieldTexture(seed = 7) {
     const x = rnd() * 2048, y = rnd() * 1024, r = 120 + rnd() * 260;
     const hue = [220, 260, 300, 190][i % 4];
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `hsla(${hue}, 70%, 45%, 0.10)`);
+    grad.addColorStop(0, `hsla(${hue}, 70%, 45%, 0.14)`);
     grad.addColorStop(1, 'hsla(0, 0%, 0%, 0)');
     g.fillStyle = grad;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
